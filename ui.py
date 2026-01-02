@@ -1,3 +1,5 @@
+import sys
+import os
 import threading
 
 from PySide6.QtWidgets import (
@@ -10,36 +12,75 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QCheckBox,
     QMessageBox,
+    QSystemTrayIcon,
+    QMenu,
+    QApplication,
 )
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt
 
 from launcher import launch_apps
 from storage import load_config, save_config
+
+
+# --------------------------------------------------
+# Helper para recursos (CRÍTICO para .exe)
+# --------------------------------------------------
+def resource_path(relative_path):
+    if hasattr(sys, "_MEIPASS"):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.abspath("."), relative_path)
 
 
 class LauncherUI(QWidget):
     def __init__(self):
         super().__init__()
 
+        # --------------------------------------------------
+        # Tray-first window behavior
+        # --------------------------------------------------
+        self.setWindowFlags(Qt.Tool)
+        self.hide()
+
         self.setWindowTitle("App Launcher")
         self.resize(750, 450)
 
-        # ---- State ----
+        # --------------------------------------------------
+        # Icono (único para todo)
+        # --------------------------------------------------
+        icon_path = resource_path("icon.ico")
+        self.app_icon = QIcon(icon_path)
+
+        if self.app_icon.isNull():
+            QMessageBox.critical(
+                None,
+                "Error",
+                f"No se pudo cargar el icono:\n{icon_path}",
+            )
+
+        self.setWindowIcon(self.app_icon)
+
+        # --------------------------------------------------
+        # State
+        # --------------------------------------------------
         self.is_running = False
 
-        # ---- Load config ----
+        # --------------------------------------------------
+        # Load config
+        # --------------------------------------------------
         self.config = load_config()
-        self.apps = self.config["apps"]
+        self.apps = self.config.get("apps", [])
 
-        # ---- Layout ----
+        # --------------------------------------------------
+        # Layout
+        # --------------------------------------------------
         layout = QVBoxLayout()
 
-        # ---- Auto-launch checkbox ----
         self.auto_checkbox = QCheckBox("Lanzar automáticamente al iniciar")
-        self.auto_checkbox.setChecked(self.config["auto_launch"])
+        self.auto_checkbox.setChecked(self.config.get("auto_launch", False))
         self.auto_checkbox.stateChanged.connect(self.toggle_auto_launch)
         layout.addWidget(self.auto_checkbox)
 
-        # ---- Table ----
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(
             ["Alias", "Ruta del programa", "Delay (s)"]
@@ -47,7 +88,6 @@ class LauncherUI(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
 
-        # ---- Buttons ----
         add_btn = QPushButton("➕ Añadir aplicación")
         add_btn.clicked.connect(self.add_app)
         layout.addWidget(add_btn)
@@ -66,11 +106,30 @@ class LauncherUI(QWidget):
 
         self.setLayout(layout)
 
-        # ---- Initial table load ----
+        # --------------------------------------------------
+        # System Tray (OBLIGATORIO)
+        # --------------------------------------------------
+        self.tray = QSystemTrayIcon(self)
+        self.tray.setIcon(self.app_icon)
+        self.tray.setToolTip("App Launcher")
+
+        tray_menu = QMenu()
+        tray_menu.addAction("Abrir").triggered.connect(self.show_normal)
+        tray_menu.addAction("Salir").triggered.connect(self.exit_app)
+
+        self.tray.setContextMenu(tray_menu)
+        self.tray.activated.connect(self.on_tray_activated)
+        self.tray.show()
+
+        # --------------------------------------------------
+        # Initial table load
+        # --------------------------------------------------
         self.refresh_table()
 
-        # ---- Auto launch if enabled ----
-        if self.config["auto_launch"] and self.apps:
+        # --------------------------------------------------
+        # Auto launch
+        # --------------------------------------------------
+        if self.config.get("auto_launch") and self.apps:
             self.start_sequence()
 
     # --------------------------------------------------
@@ -104,35 +163,22 @@ class LauncherUI(QWidget):
         save_config(self.config)
 
     def add_app(self):
-        alias, ok = QInputDialog.getText(
-            self, "Alias", "Nombre identificador:"
-        )
+        alias, ok = QInputDialog.getText(self, "Alias", "Nombre identificador:")
         if not ok or not alias.strip():
             return
 
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Seleccionar ejecutable"
-        )
+        path, _ = QFileDialog.getOpenFileName(self, "Seleccionar ejecutable")
         if not path:
             return
 
         delay, ok = QInputDialog.getInt(
-            self,
-            "Delay",
-            "Segundos de espera tras abrir:",
-            5,
-            0,
-            3600,
+            self, "Delay", "Segundos de espera tras abrir:", 5, 0, 3600
         )
         if not ok:
             return
 
         self.apps.append(
-            {
-                "alias": alias.strip(),
-                "path": path,
-                "delay": delay,
-            }
+            {"alias": alias.strip(), "path": path, "delay": delay}
         )
 
         save_config(self.config)
@@ -158,12 +204,7 @@ class LauncherUI(QWidget):
             return
 
         delay, ok = QInputDialog.getInt(
-            self,
-            "Editar delay",
-            "Segundos de espera:",
-            app["delay"],
-            0,
-            3600,
+            self, "Editar delay", "Segundos de espera:", app["delay"], 0, 3600
         )
         if not ok:
             return
@@ -202,7 +243,6 @@ class LauncherUI(QWidget):
                 "No hay aplicaciones configuradas para ejecutar.",
             )
             return
-
         self.start_sequence()
 
     # --------------------------------------------------
@@ -224,3 +264,26 @@ class LauncherUI(QWidget):
             launch_apps(self.apps)
         finally:
             self.is_running = False
+
+    # --------------------------------------------------
+    # System Tray behavior
+    # --------------------------------------------------
+
+    def show_normal(self):
+        self.setWindowFlags(Qt.Window)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def exit_app(self):
+        self.tray.hide()
+        QApplication.quit()
+
+    def on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.Trigger:
+            self.show_normal()
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.setWindowFlags(Qt.Tool)
+        self.hide()

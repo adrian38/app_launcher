@@ -5,11 +5,6 @@
       "alias": "test",
       "path": "C:/Users/Adrian/Adrian/TRADING/MT4_Test_Luna_2/terminal.exe",
       "delay": 5
-    },
-    {
-      "alias": "test2",
-      "path": "C:/Users/Adrian/Adrian/TRADING/MT4_Test_Luna_1/terminal.exe",
-      "delay": 60
     }
   ]
 }
