@@ -335,6 +335,9 @@
   ('urllib.parse',
    'C:\\Users\\Adrian\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\urllib\\parse.py',
    'PYMODULE'),
+  ('win32con',
+   'C:\\Users\\Adrian\\Adrian\\REPOSITORIO\\app_launcher\\venv\\Lib\\site-packages\\win32\\lib\\win32con.py',
+   'PYMODULE'),
   ('zipfile',
    'C:\\Users\\Adrian\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\zipfile.py',
    'PYMODULE')])
